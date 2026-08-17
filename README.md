@@ -193,6 +193,8 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 - 建议使用 GitHub Actions 的定时任务功能，避免遗漏每日任务
 - 网易云音乐的 Cookie 两周左右就会过期，建议配置邮箱以便及时收到失效通知
 - Cookie 自动刷新使用了[pyncm](https://github.com/mos9527/pyncm)库进行登陆，如果使用明文会自动将密码进行md5加密
+- Cookie 自动刷新会优先使用当前的 `MUSIC_U` 和 `CSRF` Cookie 刷新登录令牌，只有当前 Cookie 已失效时才回退到手机号密码登录
+- 如果需要密码登录回退，`NETEASE_MD5_PASSWORD` 必须是当前密码的 32 位十六进制 MD5；也可以改用 `NETEASE_PASSWORD` 保存明文密码，由程序自动计算 MD5
 
 ## 声明
 

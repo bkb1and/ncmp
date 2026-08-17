@@ -9,43 +9,51 @@ from src.utils.logger import Logger
 from src.utils.notification import NotificationService
 
 
-def main():
+def main() -> int:
     try:
         # 初始化基础组件
         config = Config()
         logger = Logger()
         notifier = NotificationService(config, logger)
-        
+
+        if not os.environ.get("MUSIC_U") and config.get("Cookie_MUSIC_U"):
+            os.environ["MUSIC_U"] = config.get("Cookie_MUSIC_U")
+
+        if not os.environ.get("CSRF") and config.get("Cookie___csrf"):
+            os.environ["CSRF"] = config.get("Cookie___csrf")
+
         if not os.environ.get("NETEASE_PHONE") and config.get("netease_phone"):
             os.environ["NETEASE_PHONE"] = config.get("netease_phone")
-            
+
         if not os.environ.get("NETEASE_PASSWORD") and config.get("netease_password"):
             os.environ["NETEASE_PASSWORD"] = config.get("netease_password")
-            
+
         if not os.environ.get("NETEASE_MD5_PASSWORD") and config.get("netease_md5_password"):
             os.environ["NETEASE_MD5_PASSWORD"] = config.get("netease_md5_password")
-            
+
         if not os.environ.get("GH_TOKEN") and config.get("gh_token"):
             os.environ["GH_TOKEN"] = config.get("gh_token")
-            
+
         if not os.environ.get("GH_REPO") and config.get("gh_repo"):
             os.environ["GH_REPO"] = config.get("gh_repo")
-        
+
         # 初始化并执行刷新任务
         task = CookieRefreshTask(logger, notifier)
         success = task.execute()
-        
+
         # 处理执行结果
         if success:
             logger.info("✅ Cookie刷新成功")
+            return 0
         else:
             logger.error("❌ Cookie刷新失败")
-            
+            return 1
+
     except Exception as e:
         error_message = f"Cookie刷新程序异常: {str(e)}"
         logger = Logger()
         logger.error(error_message)
-        
+
         try:
             config = Config()
             notifier = NotificationService(config, logger)
@@ -56,6 +64,8 @@ def main():
         except Exception as notify_error:
             logger.error(f"发送异常通知时出错: {str(notify_error)}")
 
+        return 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
