@@ -108,9 +108,12 @@ class CookieRefreshTask:
                 return True
 
             self.logger.error("更新GitHub Secrets失败")
+            github_error = getattr(
+                self.github_service, "last_error", "至少一个 GitHub Secret 更新失败"
+            )
             self._notify(
                 "网易云音乐合伙人 - Cookie更新失败",
-                "登录态刷新成功，但更新 GitHub Secrets 时失败",
+                f"登录态刷新成功，但更新 GitHub Secrets 时失败:\n{github_error}",
             )
             return False
 

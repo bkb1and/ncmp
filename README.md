@@ -43,22 +43,17 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 #### 2. 选择正确的权限范围
 
 您只需要为 Token 配置最小必要的权限。
-如果使用 Fine-grained tokens (更精细的权限控制):
+如果使用 Fine-grained tokens（更精细的权限控制）:
 
 1. 选择只对您的ncmp仓库有效
-2. 将 "secrets" 设为 "Read and write"
+2. 在 Repository permissions 中将 `Actions` 下的 `Secrets` 设为 `Read and write`
 
 如果使用 Generate new token (classic):
 
-**如果是公开仓库**，选择以下权限：
+请选择 `repo` 权限。`codespace:secrets` 不是更新 GitHub Actions Secrets 所需的权限。
 
-- `repo` > `public_repo` (仅访问公开仓库)
-- `codespace` > `codespace:secrets`
-
-**如果是私有仓库**，选择以下权限：
-
-- `repo` (完整的仓库访问，包括私有仓库)
-- `codespace` > `codespace:secrets`
+无论使用哪种 Token，都需要将 Token 保存为当前仓库的 Actions Secret `GH_TOKEN`。
+工作流中的 `GITHUB_TOKEN` 不会自动替代 `GH_TOKEN`，也不能替代具备 Secrets 写权限的个人访问令牌。
 
 #### 3. 保存Token
 
