@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,18 @@ ALLOWED_RULES = ("name-length", "album-color", "shuffle")
 BEIJING = timezone(timedelta(hours=8))
 
 
+def configure_stdio() -> None:
+    """Use UTF-8 for logs. Windows runners default to cp1252 and crash on 中文."""
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    os.environ.setdefault("PYTHONUTF8", "1")
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(
         description=(
             "Create a public NetEase playlist from the current 我喜欢的音乐, "

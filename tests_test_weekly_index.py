@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -66,6 +67,14 @@ class CookieEnvTests(unittest.TestCase):
             cookies = netease_export.load_cookies(cookie=None, cookie_file=Path("missing.json"))
         self.assertEqual(cookies["MUSIC_U"], "local-music-u")
         self.assertEqual(cookies["__csrf"], "local-csrf")
+
+
+class StdioTests(unittest.TestCase):
+    def test_configure_stdio_accepts_chinese(self) -> None:
+        weekly_index.configure_stdio()
+        weekly_index.configure_stdio()
+        encoding = getattr(sys.stdout, "encoding", "") or ""
+        self.assertTrue(encoding.lower().replace("-", "").startswith("utf8"))
 
 
 class WeeklyIndexNameTests(unittest.TestCase):

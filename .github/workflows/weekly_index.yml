@@ -55,6 +55,8 @@ jobs:
 
       - name: Create weekly public index playlist
         env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
           MUSIC_U: ${{ secrets.MUSIC_U }}
           CSRF: ${{ secrets.CSRF }}
           NETEASE_MUSIC_U: ${{ secrets.MUSIC_U }}
