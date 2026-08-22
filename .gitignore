@@ -1,5 +1,8 @@
 # 配置文件
 config/setting.json
+.weekly_index/
+.netease_cookies.json
+.album_color_cache.json
 
 # Python
 __pycache__/

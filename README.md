@@ -180,6 +180,31 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
    - 点击 "I understand my workflows, go ahead and enable them"
    - Actions 将会按照预设时间自动运行（默认北京时间1点）
 
+### 每周公开 Index 歌单
+
+`Weekly Liked Index` 会在 `Refresh Cookie` **成功更新** `MUSIC_U` / `CSRF` 之后自动运行：
+
+1. 使用刚写入 Repository secrets 的登录态。
+2. 读取当前账号的「我喜欢的音乐」。
+3. 按曲名在 Windows 字体下的显示宽度排序。
+4. 新建一个**公共可见**歌单，默认名为 `Index 2026-W34`（按北京时间的 ISO 周）。
+
+请先确保 `Refresh Cookie` 工作流已启用，并且仓库 Secrets 里已有可用的 `MUSIC_U`、`CSRF`。也可以在 Actions 页面手动运行 `Weekly Liked Index`。
+
+本地预览（不会创建歌单）：
+
+```powershell
+$env:MUSIC_U="你的 MUSIC_U"
+$env:CSRF="你的 __csrf"
+python weekly_index.py
+```
+
+确认无误后再创建：
+
+```powershell
+python weekly_index.py --apply
+```
+
 ## 注意事项
 
 - 目前仅对 Gmail/QQ邮箱 进行了验证，其他邮箱可能需要自行测试
