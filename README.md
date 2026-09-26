@@ -190,7 +190,17 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 4. 新建一个**公共可见**歌单，默认名为 `Index 2026-W34`（按北京时间的 ISO 周）。
 5. 删除同一个账号里更早的 `Index YYYY-Www` 歌单，只保留刚创建的这一份。
 
-曲名按整句在微软雅黑下的显示宽度从短到长排序，和网易云 Windows 客户端看到的长度一致。叠在字上的组合记号和花体装饰符不计入宽度。
+曲名默认通过 Windows DirectWrite 排版，以微软雅黑为主字体，缺少的韩文、特殊符号等由系统自动选择回退字体。按整句排版后的**水平可见宽度**从短到长排序：保留组合记号、变体选择符和 emoji 连接符，向上、向下叠加的装饰不会按字符数累加宽度，实际伸到左右的部分会计入。默认测量只依赖 Windows 系统组件，无须额外安装 Python 排版库。
+
+不同客户端的字体、字重和字体回退规则不同，两首曲目的相对宽度可能互换，因此**同一份歌单无法保证在所有客户端都严格从短到长**。这里测量的是完整歌名，不含客户端额外展示的翻译、音质标识或省略号。默认以 Windows 的字体环境为基准；更换运行环境或字体后，宽度和顺序可能变化。
+
+可用 `--font-family "Microsoft YaHei" --font-size 16` 指定已安装的主字体和字号；`weekly_index.py` 也支持这些参数，以及 `FONT_FAMILY` 环境变量。本地导出文件可直接预览：
+
+```powershell
+python ncmsort.py tracks.json --rule name-length -o sorted_playlist.json
+```
+
+JSON 输出中的 `_sort_metric: "display_ink_width_px"` 和 `_sort_value` 记录可见宽度（96 DPI 下的像素单位）。Windows 默认模式不会再把终端字符格数冒充像素宽度。其他系统可在 `ncmsort.py` 中显式使用 `--font-file /path/to/font.ttf`（需安装 Pillow，但单字体测量缺少系统回退，仅作近似），或选择 `--length-metric chars`。
 
 请先确保 `Refresh Cookie` 工作流已启用，并且仓库 Secrets 里已有可用的 `MUSIC_U`、`CSRF`。也可以在 Actions 页面手动运行 `Weekly Liked Index`。
 

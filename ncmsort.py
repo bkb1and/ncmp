@@ -178,10 +178,15 @@ def main(argv: list[str] | None = None) -> int:
         default="display",
         help="Metric for --rule name-length. display measures rendered text width; chars uses character count. Default: display.",
     )
-    parser.add_argument(
+    font_options = parser.add_mutually_exclusive_group()
+    font_options.add_argument(
         "--font-file",
         type=Path,
-        help="Font file used by --length-metric display. Default: common Windows UI fonts.",
+        help="Use a single font file via Pillow (approximate; no system font fallback).",
+    )
+    font_options.add_argument(
+        "--font-family",
+        help="Installed Windows font family for native text layout. Default: Microsoft YaHei.",
     )
     parser.add_argument(
         "--font-size",
@@ -204,13 +209,15 @@ def main(argv: list[str] | None = None) -> int:
     changed_cache = False
 
     if args.rule == "name-length":
-        name_metric = build_name_metric(
+        with build_name_metric(
             metric=args.length_metric,
             font_file=args.font_file,
             font_size=args.font_size,
             ignore_spaces=args.ignore_spaces,
-        )
-        sort_values = {item.index: name_metric.measure(item.name) for item in views}
+            font_family=args.font_family,
+        ) as name_metric:
+            sort_values = {item.index: name_metric.measure(item.name) for item in views}
+            metric_name = name_metric.metadata_name
         sorted_views = sorted(
             views,
             key=lambda item: name_length_sort_key(
@@ -219,7 +226,6 @@ def main(argv: list[str] | None = None) -> int:
                 item.index,
             ),
         )
-        metric_name = name_metric.metadata_name
     elif args.rule == "album-color":
         resolver = ColorResolver(
             cache=color_cache,
@@ -430,44 +436,65 @@ class NameMetric:
     def measure(self, name: str) -> int | float:
         return name_length(name, ignore_spaces=self.ignore_spaces)
 
+    def close(self) -> None:
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
 
 class DisplayWidthMetric(NameMetric):
     metadata_name = "display_width_px"
 
-    def __init__(self, font_file: Path | None, font_size: int, ignore_spaces: bool = False) -> None:
+    def __init__(
+        self, font_file: Path | None, font_size: int, ignore_spaces: bool = False,
+        font_family: str | None = None,
+    ) -> None:
         super().__init__(ignore_spaces=ignore_spaces)
         if font_size <= 0:
             raise SystemExit("--font-size must be greater than 0.")
+        if font_file and font_family:
+            raise SystemExit("Use either --font-file or --font-family, not both.")
+        self._native = None
+        self._cache: dict[str, float] = {}
+        if sys.platform == "win32" and not font_file:
+            from src.utils.text_width import WindowsTextWidth
+
+            try:
+                self._native = WindowsTextWidth(font_family or "Microsoft YaHei", font_size)
+            except OSError as exc:
+                raise SystemExit(f"Cannot measure titles using Windows DirectWrite: {exc}") from exc
+            self.metadata_name = "display_ink_width_px"
+            return
+        if font_family:
+            raise SystemExit("--font-family requires Windows DirectWrite.")
+        if not font_file:
+            raise SystemExit(
+                "Display-width sorting with system font fallback requires Windows. "
+                "Use --font-file for approximate single-font measurement, or --length-metric chars."
+            )
         try:
             from PIL import Image, ImageDraw, ImageFont
         except ImportError as exc:
             raise SystemExit(
                 "Display-width sorting requires Pillow. Run: "
-                "python -m pip install -r requirements.txt"
+                "python -m pip install Pillow"
             ) from exc
 
-        self._image_font = ImageFont
-        self._use_cells = False
-        if font_file:
-            self.font = load_truetype_font(ImageFont, font_file, font_size)
-        else:
-            ui_font = resolve_ui_font_path()
-            if ui_font:
-                self.font = load_truetype_font(ImageFont, ui_font, font_size)
-            else:
-                self.font = None
-                self._use_cells = True
-                print(
-                    "Warning: Microsoft YaHei was not found. "
-                    "Name length will use East Asian display cells instead of pixel width.",
-                    file=sys.stderr,
-                )
+        self.font = load_truetype_font(ImageFont, font_file, font_size)
+        print(
+            "Warning: --font-file uses approximate single-font measurement without system "
+            "font fallback. Missing glyphs and complex text may have incorrect widths.",
+            file=sys.stderr,
+        )
         self._image = Image.new("RGB", (1, 1))
         self._draw = ImageDraw.Draw(self._image)
-        self._cache: dict[str, float] = {}
 
     def measure(self, name: str) -> float:
-        text = normalize_display_text(name)
+        text = prepare_display_text(name)
         if self.ignore_spaces:
             text = "".join(text.split())
         if text not in self._cache:
@@ -475,9 +502,13 @@ class DisplayWidthMetric(NameMetric):
         return self._cache[text]
 
     def _measure_uncached(self, text: str) -> float:
-        if self._use_cells or self.font is None:
-            return cell_display_width(text)
+        if self._native is not None:
+            return self._native.measure(text)
         return float(self._draw.textlength(text, font=self.font))
+
+    def close(self) -> None:
+        if self._native is not None:
+            self._native.close()
 
 
 def build_name_metric(
@@ -485,10 +516,26 @@ def build_name_metric(
     font_file: Path | None,
     font_size: int,
     ignore_spaces: bool,
+    font_family: str | None = None,
 ) -> NameMetric:
     if metric == "chars":
         return NameMetric(ignore_spaces=ignore_spaces)
-    return DisplayWidthMetric(font_file=font_file, font_size=font_size, ignore_spaces=ignore_spaces)
+    return DisplayWidthMetric(
+        font_file=font_file, font_size=font_size, ignore_spaces=ignore_spaces,
+        font_family=font_family,
+    )
+
+
+def prepare_display_text(text: str) -> str:
+    """Prepare a single-line title without destroying Unicode shaping context."""
+    normalized = unicodedata.normalize("NFC", text.strip().replace("\u00a0", " "))
+    # Preserve marks, variation selectors, joiners and bidi controls. Removing
+    # those changes the visible text (especially Indic scripts and emoji).
+    return "".join(
+        " " if char.isspace() else char
+        for char in normalized
+        if unicodedata.category(char) != "Cc" or char.isspace()
+    )
 
 
 def resolve_font_file(font_file: Path | None) -> Path | None:
@@ -512,12 +559,7 @@ def resolve_font_file(font_file: Path | None) -> Path | None:
 
 
 def normalize_display_text(text: str) -> str:
-    """Keep the characters that actually advance the song title.
-
-    Combining marks and enclosing marks stack on the previous character. Fonts
-    that lack those glyphs still report a full advance, which pushes decorative
-    or zalgo titles to the end even when they are not visually long.
-    """
+    """Legacy character-count normalization; never use this for text layout."""
     normalized = unicodedata.normalize("NFC", text.strip().replace("\u00a0", " "))
     return "".join(
         char
@@ -680,7 +722,7 @@ def is_fullwidth_form(char: str) -> bool:
 
 
 def metric_preview_label(metric_name: str, value: Any) -> str:
-    if metric_name == "display_width_px" and value is not None:
+    if metric_name in {"display_width_px", "display_ink_width_px"} and value is not None:
         return f"px={float(value):.1f}"
     if metric_name == "chars" and value is not None:
         return f"len={value}"

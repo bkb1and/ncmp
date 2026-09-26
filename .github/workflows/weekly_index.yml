@@ -53,6 +53,9 @@ jobs:
           }
           python -m pip install Pillow
 
+      - name: Test title width sorting
+        run: python -m unittest tests.test_text_width tests_test_weekly_index -v
+
       - name: Create weekly public index playlist
         env:
           PYTHONUTF8: "1"

@@ -91,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Metric for --rule name-length. Default: display.",
     )
     parser.add_argument(
+        "--font-family",
+        default=os.environ.get("FONT_FAMILY", "").strip() or None,
+        help="Installed Windows font family for display width. Default: Microsoft YaHei, or FONT_FAMILY.",
+    )
+    parser.add_argument("--font-size", type=int, default=16, help="Display font size. Default: 16.")
+    parser.add_argument(
         "--shuffle-seed",
         default=os.environ.get("SHUFFLE_SEED", "").strip() or None,
         help="Optional seed for --rule shuffle.",
@@ -135,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     ]
     if args.rule == "name-length":
         sort_argv.extend(["--length-metric", args.length_metric])
+        sort_argv.extend(["--font-size", str(args.font_size)])
+        if args.font_family:
+            sort_argv.extend(["--font-family", args.font_family])
     if args.rule == "album-color":
         sort_argv.append("--fetch-colors")
     if args.rule == "shuffle" and args.shuffle_seed:

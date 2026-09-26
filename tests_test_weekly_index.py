@@ -108,24 +108,29 @@ class NameLengthSortTests(unittest.TestCase):
         self.assertLess(shorter, longer)
 
     def test_ui_font_measures_han_wider_than_narrow_latin(self) -> None:
-        if ncmsort.resolve_ui_font_path() is None:
+        if sys.platform != "win32" or ncmsort.resolve_ui_font_path() is None:
             self.skipTest("Microsoft YaHei is not installed")
         metric = ncmsort.build_name_metric("display", None, 16, False)
+        self.addCleanup(metric.close)
         self.assertGreater(metric.measure("乖"), metric.measure("I"))
         self.assertAlmostEqual(metric.measure("W"), metric.measure("乖"), delta=2)
 
     def test_format_characters_do_not_add_width(self) -> None:
-        if ncmsort.resolve_ui_font_path() is None:
+        if sys.platform != "win32" or ncmsort.resolve_ui_font_path() is None:
             self.skipTest("Microsoft YaHei is not installed")
         metric = ncmsort.build_name_metric("display", None, 16, False)
+        self.addCleanup(metric.close)
         self.assertEqual(metric.measure("AB"), metric.measure("A\u00adB"))
 
     def test_stacked_marks_do_not_make_a_title_longest(self) -> None:
-        if ncmsort.resolve_ui_font_path() is None:
+        if sys.platform != "win32" or ncmsort.resolve_ui_font_path() is None:
             self.skipTest("Microsoft YaHei is not installed")
         metric = ncmsort.build_name_metric("display", None, 16, False)
+        self.addCleanup(metric.close)
         decorative = "v" + ("\u0301" * 40) + "O" + ("\u0321" * 40)
-        self.assertAlmostEqual(metric.measure(decorative), metric.measure("vO"), delta=1)
+        # One layer may extend horizontally. Repeating the same vertical stack
+        # must not add another character's advance for each combining mark.
+        self.assertAlmostEqual(metric.measure(decorative), metric.measure("v\u0301O\u0321"), delta=0.01)
         zalgo = (
             "(̸̢̛̼̞̭͋ͅ)̸͚̰͛̔̾̀̿͒͂v̴̢͚͚͎ȯ̶̞̮͖̑̈́OOOOOOOooo☼⃝☼⃝◉"
             "࿃ूੂ࿃ूੂੂ ʅ͡͡͡͡͡͡͡͡͡͡͡()ʃ͡͡͡͡͡͡͡͡͡͡"
