@@ -320,6 +320,26 @@ class NeteaseClient:
             "tracks": tracks,
         }
 
+    def delete_playlist(self, playlist_id: int) -> dict[str, Any]:
+        response = self._delete_playlist_pyncm(playlist_id)
+        if isinstance(response, dict) and response.get("code") == 200:
+            return response
+        return self.post_weapi("/weapi/playlist/delete", {"pid": str(playlist_id)})
+
+    def _delete_playlist_pyncm(self, playlist_id: int) -> dict[str, Any] | None:
+        try:
+            from pyncm import GetCurrentSession
+            from pyncm.apis.playlist import SetRemovePlaylist
+        except ImportError:
+            return None
+        try:
+            GetCurrentSession().cookies.update(self.cookies)
+            response = SetRemovePlaylist(playlist_id)
+        except Exception as exc:
+            print(f"Warning: pyncm could not delete playlist {playlist_id}: {exc}", file=sys.stderr)
+            return None
+        return response if isinstance(response, dict) else None
+
     def post_weapi(self, path: str, data: dict[str, Any]) -> dict[str, Any]:
         payload_data = dict(data)
         payload_data["csrf_token"] = self.csrf

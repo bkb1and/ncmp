@@ -213,9 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         sort_values = {item.index: name_metric.measure(item.name) for item in views}
         sorted_views = sorted(
             views,
-            key=lambda item: (
+            key=lambda item: name_length_sort_key(
                 sort_values[item.index],
-                item.name.casefold(),
+                item.name,
                 item.index,
             ),
         )
@@ -404,10 +404,15 @@ def pick_text(obj: dict[str, Any], *keys: str) -> str:
 
 
 def name_length(name: str, ignore_spaces: bool = False) -> int:
-    text = name.strip()
+    text = normalize_display_text(name)
     if ignore_spaces:
         text = "".join(text.split())
     return len(text)
+
+
+def name_length_sort_key(width: int | float, name: str, index: int) -> tuple[Any, ...]:
+    """Shorter rendered width first. Equal widths break toward fewer characters."""
+    return (width, name_length(name), name.casefold(), index)
 
 
 def shuffled_track_views(views: list[TrackView], seed: str) -> list[TrackView]:
@@ -442,12 +447,21 @@ class DisplayWidthMetric(NameMetric):
             ) from exc
 
         self._image_font = ImageFont
+        self._use_cells = False
         if font_file:
-            self.fonts = {"single": load_truetype_font(ImageFont, font_file, font_size)}
-            self.single_font_key = "single"
+            self.font = load_truetype_font(ImageFont, font_file, font_size)
         else:
-            self.fonts = resolve_display_fonts(ImageFont, font_size)
-            self.single_font_key = ""
+            ui_font = resolve_ui_font_path()
+            if ui_font:
+                self.font = load_truetype_font(ImageFont, ui_font, font_size)
+            else:
+                self.font = None
+                self._use_cells = True
+                print(
+                    "Warning: Microsoft YaHei was not found. "
+                    "Name length will use East Asian display cells instead of pixel width.",
+                    file=sys.stderr,
+                )
         self._image = Image.new("RGB", (1, 1))
         self._draw = ImageDraw.Draw(self._image)
         self._cache: dict[str, float] = {}
@@ -461,14 +475,9 @@ class DisplayWidthMetric(NameMetric):
         return self._cache[text]
 
     def _measure_uncached(self, text: str) -> float:
-        if self.single_font_key:
-            return float(self._draw.textlength(text, font=self.fonts[self.single_font_key]))
-
-        total = 0.0
-        for font_key, run_text in display_font_runs(text):
-            font = self.fonts.get(font_key) or self.fonts["latin"]
-            total += float(self._draw.textlength(run_text, font=font))
-        return total
+        if self._use_cells or self.font is None:
+            return cell_display_width(text)
+        return float(self._draw.textlength(text, font=self.font))
 
 
 def build_name_metric(
@@ -503,7 +512,37 @@ def resolve_font_file(font_file: Path | None) -> Path | None:
 
 
 def normalize_display_text(text: str) -> str:
-    return unicodedata.normalize("NFC", text.strip().replace("\u00a0", " "))
+    normalized = unicodedata.normalize("NFC", text.strip().replace("\u00a0", " "))
+    return "".join(
+        char
+        for char in normalized
+        if unicodedata.category(char) not in {"Cf", "Cc"}
+    )
+
+
+def resolve_ui_font_path() -> Path | None:
+    """Font used by the NetEase Windows client for a whole song title."""
+    windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+    font_dir = windir / "Fonts"
+    for name in ("msyh.ttc", "msyh.ttf", "NotoSansSC-VF.ttf", "simsun.ttc"):
+        path = font_dir / name
+        if path.exists():
+            return path
+    return None
+
+
+def cell_display_width(text: str) -> float:
+    """Fallback width when no CJK UI font is installed. Fullwidth cells count as 2."""
+    total = 0.0
+    for char in text:
+        if unicodedata.category(char) in {"Mn", "Me"}:
+            continue
+        width = unicodedata.east_asian_width(char)
+        if width in {"F", "W", "A"}:
+            total += 2
+        else:
+            total += 1
+    return total
 
 
 def load_truetype_font(image_font: Any, font_file: Path, font_size: int) -> Any:

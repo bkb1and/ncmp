@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import ncmsort
 import netease_export
 import weekly_index
 
@@ -75,6 +76,49 @@ class StdioTests(unittest.TestCase):
         weekly_index.configure_stdio()
         encoding = getattr(sys.stdout, "encoding", "") or ""
         self.assertTrue(encoding.lower().replace("-", "").startswith("utf8"))
+
+
+class PreviousIndexTests(unittest.TestCase):
+    def test_selects_older_weekly_indexes_only(self) -> None:
+        playlists = [
+            {"id": 1, "name": "Index 2026-W33", "creator": {"userId": 11}},
+            {"id": 2, "name": "Index 2026-W34", "creator": {"userId": 11}},
+            {"id": 3, "name": "Index 2026-W34 extra", "creator": {"userId": 11}},
+            {"id": 4, "name": "我喜欢的音乐", "specialType": 5, "creator": {"userId": 11}},
+            {"id": 5, "name": "Index 2026-W30", "creator": {"userId": 99}},
+            {"id": 6, "name": "日常", "creator": {"userId": 11}},
+        ]
+        selected = weekly_index.select_previous_index_playlists(
+            playlists,
+            uid=11,
+            prefix="Index",
+            keep_id=2,
+        )
+        self.assertEqual([item["id"] for item in selected], [1])
+
+    def test_index_prefix_requires_week_suffix(self) -> None:
+        self.assertEqual(weekly_index.index_name_prefix("Index 2026-W34"), "Index")
+        self.assertIsNone(weekly_index.index_name_prefix("Index"))
+
+
+class NameLengthSortTests(unittest.TestCase):
+    def test_equal_width_prefers_fewer_characters(self) -> None:
+        shorter = ncmsort.name_length_sort_key(50, "DAWN", 2)
+        longer = ncmsort.name_length_sort_key(50, "Battery", 1)
+        self.assertLess(shorter, longer)
+
+    def test_ui_font_measures_han_wider_than_narrow_latin(self) -> None:
+        if ncmsort.resolve_ui_font_path() is None:
+            self.skipTest("Microsoft YaHei is not installed")
+        metric = ncmsort.build_name_metric("display", None, 16, False)
+        self.assertGreater(metric.measure("乖"), metric.measure("I"))
+        self.assertAlmostEqual(metric.measure("W"), metric.measure("乖"), delta=2)
+
+    def test_format_characters_do_not_add_width(self) -> None:
+        if ncmsort.resolve_ui_font_path() is None:
+            self.skipTest("Microsoft YaHei is not installed")
+        metric = ncmsort.build_name_metric("display", None, 16, False)
+        self.assertEqual(metric.measure("AB"), metric.measure("A\u00adB"))
 
 
 class WeeklyIndexNameTests(unittest.TestCase):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -164,6 +165,12 @@ def main(argv: list[str] | None = None) -> int:
         playlist_id = ((result or {}).get("playlist") or {}).get("id")
         if playlist_id:
             print(f"Public playlist URL: https://music.163.com/#/playlist?id={playlist_id}")
+            remove_previous_index_playlists(
+                client,
+                uid=uid,
+                playlist_name=playlist_name,
+                keep_id=int(playlist_id),
+            )
     return 0
 
 
@@ -183,6 +190,65 @@ def resolve_source_playlist(
 
     playlists = client.user_playlists(uid=uid)
     return netease_export.find_liked_playlist(playlists, uid=uid)
+
+
+def index_name_prefix(name: str) -> str | None:
+    match = re.fullmatch(r"(.+) \d{4}-W\d{2}", name.strip())
+    if not match:
+        return None
+    prefix = match.group(1).strip()
+    return prefix or None
+
+
+def select_previous_index_playlists(
+    playlists: list[dict[str, Any]],
+    uid: int | None,
+    prefix: str,
+    keep_id: int,
+) -> list[dict[str, Any]]:
+    pattern = re.compile(rf"^{re.escape(prefix)} \d{{4}}-W\d{{2}}$")
+    selected: list[dict[str, Any]] = []
+    for item in playlists:
+        if not netease_export.playlist_owned_by(item, uid):
+            continue
+        if netease_export.is_liked_special_type(item.get("specialType")):
+            continue
+        try:
+            playlist_id = int(item.get("id"))
+        except (TypeError, ValueError):
+            continue
+        if playlist_id == int(keep_id):
+            continue
+        if pattern.fullmatch(str(item.get("name") or "").strip()):
+            selected.append(item)
+    return selected
+
+
+def remove_previous_index_playlists(
+    client: netease_export.NeteaseClient,
+    uid: int,
+    playlist_name: str,
+    keep_id: int,
+) -> list[dict[str, Any]]:
+    prefix = index_name_prefix(playlist_name)
+    if not prefix:
+        print("Playlist name is not a weekly index name; older playlists were left untouched.")
+        return []
+
+    playlists = client.user_playlists(uid=uid)
+    stale = select_previous_index_playlists(playlists, uid, prefix, keep_id)
+    if not stale:
+        print("No previous weekly index playlists to delete.")
+        return []
+
+    removed: list[dict[str, Any]] = []
+    for item in stale:
+        playlist_id = int(item["id"])
+        name = str(item.get("name") or playlist_id)
+        client.delete_playlist(playlist_id)
+        removed.append(item)
+        print(f"Deleted previous index playlist: {name} ({playlist_id})")
+    return removed
 
 
 def default_index_name(now: datetime | None = None, prefix: str | None = None) -> str:
