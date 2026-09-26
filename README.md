@@ -190,7 +190,7 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 4. 新建一个**公共可见**歌单，默认名为 `Index 2026-W34`（按北京时间的 ISO 周）。
 5. 删除同一个账号里更早的 `Index YYYY-Www` 歌单，只保留刚创建的这一份。
 
-曲名按整句在微软雅黑下的显示宽度从短到长排序，和网易云 Windows 客户端看到的长度一致。
+曲名按整句在微软雅黑下的显示宽度从短到长排序，和网易云 Windows 客户端看到的长度一致。叠在字上的组合记号和花体装饰符不计入宽度。
 
 请先确保 `Refresh Cookie` 工作流已启用，并且仓库 Secrets 里已有可用的 `MUSIC_U`、`CSRF`。也可以在 Actions 页面手动运行 `Weekly Liked Index`。
 

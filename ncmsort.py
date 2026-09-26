@@ -512,11 +512,17 @@ def resolve_font_file(font_file: Path | None) -> Path | None:
 
 
 def normalize_display_text(text: str) -> str:
+    """Keep the characters that actually advance the song title.
+
+    Combining marks and enclosing marks stack on the previous character. Fonts
+    that lack those glyphs still report a full advance, which pushes decorative
+    or zalgo titles to the end even when they are not visually long.
+    """
     normalized = unicodedata.normalize("NFC", text.strip().replace("\u00a0", " "))
     return "".join(
         char
         for char in normalized
-        if unicodedata.category(char) not in {"Cf", "Cc"}
+        if unicodedata.category(char) not in {"Cf", "Cc", "Mn", "Me"}
     )
 
 

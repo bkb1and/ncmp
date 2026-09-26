@@ -120,6 +120,19 @@ class NameLengthSortTests(unittest.TestCase):
         metric = ncmsort.build_name_metric("display", None, 16, False)
         self.assertEqual(metric.measure("AB"), metric.measure("A\u00adB"))
 
+    def test_stacked_marks_do_not_make_a_title_longest(self) -> None:
+        if ncmsort.resolve_ui_font_path() is None:
+            self.skipTest("Microsoft YaHei is not installed")
+        metric = ncmsort.build_name_metric("display", None, 16, False)
+        decorative = "v" + ("\u0301" * 40) + "O" + ("\u0321" * 40)
+        self.assertAlmostEqual(metric.measure(decorative), metric.measure("vO"), delta=1)
+        zalgo = (
+            "(̸̢̛̼̞̭͋ͅ)̸͚̰͛̔̾̀̿͒͂v̴̢͚͚͎ȯ̶̞̮͖̑̈́OOOOOOOooo☼⃝☼⃝◉"
+            "࿃ूੂ࿃ूੂੂ ʅ͡͡͡͡͡͡͡͡͡͡͡()ʃ͡͡͡͡͡͡͡͡͡͡"
+        )
+        ordinary = "Close to the Edge (I. The Solid Time of Change)"
+        self.assertLess(metric.measure(zalgo), metric.measure(ordinary))
+
 
 class WeeklyIndexNameTests(unittest.TestCase):
     def test_uses_beijing_iso_week(self) -> None:
