@@ -178,7 +178,8 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 3. 启用 GitHub Actions：
    - 进入仓库的 Actions 页面
    - 点击 "I understand my workflows, go ahead and enable them"
-   - Actions 将会按照预设时间自动运行（默认北京时间1点）
+   - 每天北京时间 01:00，由本机计划任务调用 `workflow_dispatch` 准点运行
+   - 工作流里的 `schedule` 只是补跑。GitHub 经常把它推迟数小时，电脑整天没开机时才靠它补上
 
 ### 每周公开 Index 歌单
 
@@ -223,7 +224,10 @@ python weekly_index.py --apply
 - 目前仅对 Gmail/QQ邮箱 进行了验证，其他邮箱可能需要自行测试
 - 邮箱密码为授权码，而非邮箱登录密码
 - 任务提交默认添加了 15-20 秒的等待时间，避免被检测异常
-- 建议使用 GitHub Actions 的定时任务功能，避免遗漏每日任务
+- 准点打分不要依赖 GitHub Actions 的 `schedule`。在本机运行一次下面的命令，会注册每天 01:00 的计划任务；任务只负责叫醒 GitHub，打分仍在 Actions 里执行，并用仓库里自动刷新的 Cookie：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_score_task.ps1
+  ```
 - 网易云音乐的 Cookie 两周左右就会过期，建议配置邮箱以便及时收到失效通知
 - Cookie 自动刷新使用了[pyncm](https://github.com/mos9527/pyncm)库进行登陆，如果使用明文会自动将密码进行md5加密
 - Cookie 自动刷新会优先使用当前的 `MUSIC_U` 和 `CSRF` Cookie 刷新登录令牌，只有当前 Cookie 已失效时才回退到手机号密码登录

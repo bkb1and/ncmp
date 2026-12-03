@@ -28,3 +28,6 @@ wheels/
 # IDE
 .idea/
 .vscode/
+
+# 本机准点触发的日志
+logs/

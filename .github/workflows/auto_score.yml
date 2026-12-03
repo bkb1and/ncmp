@@ -1,9 +1,16 @@
 name: Auto Score
 
 on:
+  # GitHub 会把整点 schedule 推迟数小时，有时还会丢掉。
+  # 准点运行靠本机计划任务在北京时间 01:00 调用 workflow_dispatch。
+  # 下面这条 cron 只是电脑整天没开机时的补跑。
   schedule:
-    - cron: '0 17 * * *'  # UTC 17:00 (北京时间1:00)
+    - cron: '23 17 * * *'  # UTC 17:23（北京时间 01:23），避开整点高峰
   workflow_dispatch:
+
+concurrency:
+  group: auto-score
+  cancel-in-progress: false
 
 jobs:
   score:
