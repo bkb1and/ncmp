@@ -1,12 +1,22 @@
 name: Auto Score
 
 on:
-  # GitHub 会把整点 schedule 推迟数小时，有时还会丢掉。
-  # 准点运行靠本机计划任务在北京时间 01:00 调用 workflow_dispatch。
-  # 下面这条 cron 只是电脑整天没开机时的补跑。
+  # 北京时间 01:00 由本机触发。GitHub 的 UTC 定时任务可能延迟或漏跑。
   schedule:
-    - cron: '23 17 * * *'  # UTC 17:23（北京时间 01:23），避开整点高峰
+    - cron: '7 17 * * *'    # 01:07
+    - cron: '23 21 * * *'   # 05:23
+    - cron: '37 3 * * *'    # 11:37
+    - cron: '47 10 * * *'   # 18:47
   workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略今日成功记录及 01:00 时间限制，强制执行'
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
 
 concurrency:
   group: auto-score
@@ -15,21 +25,45 @@ concurrency:
 jobs:
   score:
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 30
+
     steps:
-    - uses: actions/checkout@v2
-    
-    - name: Set up Python
-      uses: actions/setup-python@v2
+    - uses: actions/checkout@v5
       with:
-        python-version: '3.x'
-    
-    - name: Install dependencies
+        persist-credentials: false
+
+    - name: Check today's score (Beijing time)
+      id: check
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FORCE_SCORE: ${{ inputs.force }}
       run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-    
+        . ./scripts/score_status.ps1
+        $state = if ($env:FORCE_SCORE -eq "true") {
+          "due"
+        } else {
+          Get-ScoreState -Repository $env:GITHUB_REPOSITORY -InWorkflow -Headers @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+          }
+        }
+        Write-Host "Auto Score state=$state"
+        "state=$state" >> $env:GITHUB_OUTPUT
+        "Auto Score state=$state" >> $env:GITHUB_STEP_SUMMARY
+
+    - name: Set up Python
+      if: steps.check.outputs.state == 'due'
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+
+    - name: Install dependencies
+      if: steps.check.outputs.state == 'due'
+      run: python -m pip install -r requirements-score.txt
+
     - name: Run script
+      if: steps.check.outputs.state == 'due'
       env:
         MUSIC_U: ${{ secrets.MUSIC_U }}
         CSRF: ${{ secrets.CSRF }}
@@ -41,4 +75,4 @@ jobs:
         WAIT_TIME_MAX: ${{ secrets.WAIT_TIME_MAX }}
         SCORE: ${{ secrets.SCORE }}
         FULL_EXTRA_TASKS: ${{ secrets.FULL_EXTRA_TASKS }}
-      run: python main.py 
+      run: python main.py

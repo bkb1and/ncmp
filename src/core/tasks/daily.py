@@ -13,21 +13,32 @@ class DailyTask(BaseTask):
 
     def execute(self) -> bool:
         try:
-            complete, task_data = self._get_daily_tasks()
-            if not complete:
-                self._process_tasks(task_data)
+            self.complete_daily_tasks()
             return True
         except Exception as e:
             self.logger.error(f"执行每日任务失败: {str(e)}")
             return False
 
+    def complete_daily_tasks(self) -> str:
+        complete, task_data = self._get_daily_tasks()
+        if not complete:
+            self._process_tasks(task_data)
+            complete, refreshed = self._get_daily_tasks()
+            if not complete or refreshed["id"] != task_data["id"]:
+                raise RuntimeError("基础评分尚未全部完成，等待下次补跑")
+        return task_data["id"]
+
     def _get_daily_tasks(self) -> Tuple[bool, Dict]:
         """获取每日任务"""
-        response = self.session.get(url=self.api["task_data"]).json()
-        task_data = response.get("data", {})
-        
-        count = task_data.get("count", 0)
-        completed_count = task_data.get("completedCount", 0)
+        response = self.session.get(url=self.api["task_data"], timeout=30).json()
+        task_data = response.get("data")
+        if response.get("code") != 200 or not task_data or not task_data.get("id"):
+            raise RuntimeError("获取基础评分任务失败")
+
+        count = task_data["count"]
+        completed_count = task_data["completedCount"]
+        if count <= 0 or not 0 <= completed_count <= count:
+            raise RuntimeError("基础评分任务数量异常")
         today_task = f"[{completed_count}/{count}]"
         complete = count == completed_count
         
@@ -44,4 +55,4 @@ class DailyTask(BaseTask):
             if task["completed"]:
                 self.logger.info(f'{work["name"]}「{work["authorName"]}」已有评分：{int(task["score"])}分')
             else:
-                signer.sign(work) 
+                signer.sign(work)

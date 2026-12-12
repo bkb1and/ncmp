@@ -23,13 +23,11 @@ class MusicPartnerBot:
             
             # 处理基础评分任务
             daily_task = DailyTask(self.session, self.logger, self.config)
-            complete, task_data = daily_task._get_daily_tasks()
-            if not complete:
-                daily_task._process_tasks(task_data)
+            task_id = daily_task.complete_daily_tasks()
             
             # 处理额外评分任务
             extra_task = ExtraTask(self.session, self.logger, self.config)
-            extra_task.process_extra_tasks(task_data["id"])
+            extra_task.process_extra_tasks(task_id)
             
             return True
             
@@ -41,7 +39,7 @@ class MusicPartnerBot:
         """验证用户信息"""
         try:
             self.logger.info("开始验证用户信息...")
-            response = self.session.get(url=self.api["user_info"]).json()
+            response = self.session.get(url=self.api["user_info"], timeout=30).json()
             
             profile = response.get("profile")
             if profile:
@@ -50,4 +48,4 @@ class MusicPartnerBot:
                 raise RuntimeError("获取用户信息失败")
                 
         except Exception as e:
-            raise RuntimeError(f"验证用户信息失败: {str(e)}") 
+            raise RuntimeError(f"验证用户信息失败: {str(e)}")

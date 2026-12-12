@@ -40,10 +40,10 @@ class CookieValidator:
         
     def _check_user_info(self) -> bool:
         """检查用户信息是否有效"""
-        response = self.session.get(self.check_urls["user_info"]).json()
+        response = self.session.get(self.check_urls["user_info"], timeout=30).json()
         return bool(response.get("code") == 200 and response.get("profile"))
         
     def _check_task_access(self) -> bool:
         """检查是否有任务访问权限"""
-        response = self.session.get(self.check_urls["task_data"]).json()
-        return response.get("code") == 200 
+        response = self.session.get(self.check_urls["task_data"], timeout=30).json()
+        return response.get("code") == 200

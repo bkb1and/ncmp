@@ -81,7 +81,7 @@ class Signer:
             
         return score, f"{score}-A-1"
 
-    def sign(self, work: dict, is_extra: bool = False) -> None:
+    def sign(self, work: dict, is_extra: bool = False, retries: int = 2) -> None:
         """为作品评分"""
         try:
             # 使用配置的等待时间
@@ -112,11 +112,10 @@ class Signer:
                 "encSecKey": self._get_enc_sec_key()
             }
             
-            self.logger.debug(f"评分请求数据: {data}")
-            
             response = self.session.post(
                 url=f'{self.sign_url}?csrf_token={csrf}',
-                data=params
+                data=params,
+                timeout=30,
             ).json()
             
             self.logger.debug(f"评分响应数据: {response}")
@@ -125,16 +124,14 @@ class Signer:
                 self.logger.info(f'{work["name"]}「{work["authorName"]}」评分完成：{score}分')
             else:
                 error_msg = response.get('message') or response.get('msg', '未知错误')
-                if "频繁" in error_msg:
+                if "频繁" in error_msg and retries > 0:
                     retry_delay = self.config.get_wait_time()
                     self.logger.info(f"遇到频率限制，等待 {retry_delay:.1f} 秒后重试...")
                     time.sleep(retry_delay)
-                    self.sign(work, is_extra)
-                elif response["code"] == 405 and "资源状态异常" in error_msg:
-                    self.logger.warning(f'歌曲「{work["name"]}」资源状态异常，跳过')
+                    self.sign(work, is_extra, retries - 1)
                 else:
                     raise RuntimeError(f"评分失败: {error_msg} (响应码: {response.get('code')})")
                 
         except Exception as e:
             self.logger.error(f'歌曲「{work["name"]}」评分异常：{str(e)}')
-            raise RuntimeError(f"评分过程出错: {str(e)}") 
+            raise RuntimeError(f"评分过程出错: {str(e)}")

@@ -22,17 +22,15 @@ class ExtraTask:
         try:
             extra_tasks, completed_count = self._get_extra_tasks()
 
-            total_tasks = (7 if not self.config.get('full_extra_tasks', False) else len(extra_tasks) + completed_count)
+            total_tasks = len(extra_tasks) + completed_count
+            if not self.config.get("full_extra_tasks", False):
+                total_tasks = min(7, total_tasks)
             
             # 如果已经完成任务，直接返回
             if completed_count >= total_tasks:
                 self.logger.info(f"今日已完成 {completed_count} 个额外评分任务，已达到每日上限")
                 return
                 
-            if not extra_tasks:
-                self.logger.info(f"额外评定完成数: {completed_count}")
-                return
-
             self.logger.info(f"发现 {len(extra_tasks)} 个待额外评定任务")
             
             # 记录本次成功评分的数量
@@ -45,7 +43,6 @@ class ExtraTask:
                     break
                     
                 try:
-                    work_name = task['work']['name']
                     self._process_single_task(task, task_id)
                     # 只有在没有抛出异常时才增加成功计数
                     success_count += 1
@@ -64,7 +61,7 @@ class ExtraTask:
             self.logger.info(f"额外评分任务处理完成，成功评分 {success_count} 首")
             
             if success_count < remaining_tasks:
-                self.logger.warning(f"未能完成所有额外评分任务，仅完成 {success_count}/{remaining_tasks} 个")
+                raise RuntimeError(f"额外评分未完成，仅完成 {success_count}/{remaining_tasks} 个")
 
         except Exception as e:
             self.logger.error(f"处理额外评分任务时出错: {str(e)}")
@@ -75,7 +72,8 @@ class ExtraTask:
         try:
             response = self.session.get(
                 url=self.api["extra_list"],
-                headers={"Referer": "https://mp.music.163.com/"}
+                headers={"Referer": "https://mp.music.163.com/"},
+                timeout=30,
             ).json()
 
             if response["code"] != 200:
@@ -130,7 +128,8 @@ class ExtraTask:
             response = self.session.post(
                 url=f"{self.api['report_listen']}?csrf_token={csrf}",
                 data=params,
-                headers={"Referer": "https://mp.music.163.com/"}
+                headers={"Referer": "https://mp.music.163.com/"},
+                timeout=30,
             ).json()
 
             if response["code"] != 200:

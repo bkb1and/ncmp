@@ -178,8 +178,25 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 3. 启用 GitHub Actions：
    - 进入仓库的 Actions 页面
    - 点击 "I understand my workflows, go ahead and enable them"
-   - 每天北京时间 01:00，由本机计划任务调用 `workflow_dispatch` 准点运行
-   - 工作流里的 `schedule` 只是补跑。GitHub 经常把它推迟数小时，电脑整天没开机时才靠它补上
+   - `Auto Score` 在 GitHub 上执行打分。云端每天按北京时间 01:07、05:23、11:37、18:47 尝试补跑，GitHub 可能延迟或丢弃定时事件。
+
+### 每日 01:00 触发与补跑
+
+希望尽量在北京时间 01:00 发起任务时，请在 Windows 上用当前用户登录 GitHub，确保 Git 可以访问自己的 fork 并有权触发 Actions。在仓库根目录运行以下命令。升级旧版计划任务也需要重新运行一次。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_score_task.ps1
+```
+
+- 电脑开机、联网且用户已登录时，`ncmp Auto Score` 每天 01:00 请求 GitHub 运行。电脑休眠时不会被唤醒。GitHub 排队及实际打分仍需时间。
+- 01:10、01:30、02:30、06:30、10:30、14:30、18:30、22:30 和登录后再检查。已排队或运行中就等待。当天已有 3 次手动或本机触发记录后，本机停止提交，云端定时补跑仍可运行。
+- 当天 01:00 起，`main` 分支首次成功后跳过后续自动评分。Cookie 无效、基础评分未完成或额外评分失败会使任务失败。需要忽略时间和成功记录时，可在 Actions → Auto Score → Run workflow 勾选 `force`。
+
+可用下面的命令只读检查当天状态。日志在 `logs/dispatch.log`，`due` 表示待执行，`pending` 表示等待中，`done` 表示已有成功记录，`limit` 表示已达到本机提交上限。云端运行摘要也会显示检查结果。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dispatch_auto_score.ps1 -CheckOnly
+```
 
 ### 每周公开 Index 歌单
 
@@ -224,10 +241,6 @@ python weekly_index.py --apply
 - 目前仅对 Gmail/QQ邮箱 进行了验证，其他邮箱可能需要自行测试
 - 邮箱密码为授权码，而非邮箱登录密码
 - 任务提交默认添加了 15-20 秒的等待时间，避免被检测异常
-- 准点打分不要依赖 GitHub Actions 的 `schedule`。在本机运行一次下面的命令，会注册每天 01:00 的计划任务；任务只负责叫醒 GitHub，打分仍在 Actions 里执行，并用仓库里自动刷新的 Cookie：
-  ```powershell
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_score_task.ps1
-  ```
 - 网易云音乐的 Cookie 两周左右就会过期，建议配置邮箱以便及时收到失效通知
 - Cookie 自动刷新使用了[pyncm](https://github.com/mos9527/pyncm)库进行登陆，如果使用明文会自动将密码进行md5加密
 - Cookie 自动刷新会优先使用当前的 `MUSIC_U` 和 `CSRF` Cookie 刷新登录令牌，只有当前 Cookie 已失效时才回退到手机号密码登录

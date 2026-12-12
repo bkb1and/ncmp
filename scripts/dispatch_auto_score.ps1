@@ -1,17 +1,18 @@
-# Triggers the Auto Score workflow at a wall-clock time.
-# GitHub's own schedule queue often starts this workflow hours late.
-# A Windows scheduled task runs this script every day at 01:00 Beijing time.
-$ErrorActionPreference = "Stop"
+# Daily trigger and catch-up checks. Never treat a dispatch response as completion.
+param([switch]$CheckOnly)
 
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "score_status.ps1")
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $repoRoot "logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir "dispatch.log"
-$stateFile = Join-Path $logDir "last_dispatch_date.txt"
+$stateFile = Join-Path $logDir "last_success_date.txt"
 
 function Write-Log([string]$Message) {
     $line = "{0} {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Message
-    Add-Content -Path $logFile -Value $line -Encoding UTF8
+    Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
+    if ($CheckOnly) { Write-Output $line }
 }
 
 function Get-GitExe {
@@ -36,7 +37,7 @@ function Get-OriginSlug([string]$GitExe) {
     if ($url -match "github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$") {
         return "$($Matches[1])/$($Matches[2])"
     }
-    throw "Cannot parse GitHub repo from origin: $url"
+    throw "Cannot parse GitHub repo from origin"
 }
 
 function Get-GitHubToken([string]$GitExe) {
@@ -51,54 +52,42 @@ function Get-GitHubToken([string]$GitExe) {
     throw "git credential fill did not return a token"
 }
 
-$today = Get-Date -Format "yyyy-MM-dd"
-if (Test-Path $stateFile) {
-    $last = (Get-Content -Path $stateFile -Raw).Trim()
-    if ($last -eq $today) {
-        Write-Log "skip: already dispatched on $today"
-        exit 0
-    }
+
+$now = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(8))
+$today = $now.ToString("yyyy-MM-dd")
+if ($now.Hour -lt 1) {
+    Write-Log "skip: before 01:00 Beijing time"
+    exit 0
+}
+if (-not $CheckOnly -and (Test-Path $stateFile) -and (Get-Content -LiteralPath $stateFile -First 1) -eq $today) {
+    exit 0
 }
 
-$git = Get-GitExe
-$slug = Get-OriginSlug $git
-$uri = "https://api.github.com/repos/$slug/actions/workflows/auto_score.yml/dispatches"
-$dispatched = $false
+Write-Log "checking Auto Score for $today"
+try {
+    $git = Get-GitExe
+    $slug = Get-OriginSlug $git
+    $headers = @{
+        Authorization = "Bearer $(Get-GitHubToken $git)"
+        Accept        = "application/vnd.github+json"
+        "User-Agent"  = "ncmp-dispatch"
+    }
+    $state = Get-ScoreState -Repository $slug -Headers $headers
+    Write-Log "$slug $today state=$state"
+    if ($CheckOnly) { exit 0 }
+    if ($state -eq "done") {
+        Set-Content -LiteralPath $stateFile -Value $today -Encoding ascii
+    }
+    if ($state -ne "due") { exit 0 }
 
-for ($attempt = 1; $attempt -le 3; $attempt++) {
-    $token = $null
-    try {
-        $token = Get-GitHubToken $git
-        $response = Invoke-WebRequest -Method Post -Uri $uri -Headers @{
-            Authorization = "Bearer $token"
-            Accept        = "application/vnd.github+json"
-            "User-Agent"  = "ncmp-dispatch"
-        } -Body '{"ref":"main"}' -UseBasicParsing
-        if ([int]$response.StatusCode -eq 204) {
-            Set-Content -Path $stateFile -Value $today -Encoding ascii
-            Write-Log "dispatched $slug auto_score.yml ref=main"
-            $dispatched = $true
-            break
-        }
-        Write-Log "unexpected status $([int]$response.StatusCode) on attempt $attempt"
-    }
-    catch {
-        $status = $null
-        if ($_.Exception.Response) {
-            $status = [int]$_.Exception.Response.StatusCode
-        }
-        Write-Log "attempt $attempt failed status=$status"
-    }
-    finally {
-        $token = $null
-    }
-
-    if ($attempt -lt 3) {
-        Start-Sleep -Seconds 20
-    }
+    $uri = "https://api.github.com/repos/$slug/actions/workflows/auto_score.yml/dispatches"
+    $response = Invoke-WebRequest -Method Post -Uri $uri -Headers $headers -TimeoutSec 30 `
+        -Body '{"ref":"main"}' -ContentType "application/json" -UseBasicParsing
+    Write-Log "accepted HTTP $([int]$response.StatusCode); checking result on next trigger"
 }
-
-if (-not $dispatched) {
-    Write-Log "gave up dispatching $slug"
+catch {
+    # Never print the request, headers or credential helper output.
+    $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { "none" }
+    Write-Log "failed HTTP=$status type=$($_.Exception.GetType().Name) line=$($_.InvocationInfo.ScriptLineNumber)"
     exit 1
 }
